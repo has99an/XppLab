@@ -25,4 +25,8 @@
     <ProjectReference Include="..\..\XppLab.Interpreter\XppLab.Interpreter.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\XppLab.Infrastructure\Seed\Data\content.json" Link="SeedData\content.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
