@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/XppLab.Api.IntegrationTests/XppLab.Api.IntegrationTests.csproj" />
+    <Project Path="tests/XppLab.Interpreter.Tests/XppLab.Interpreter.Tests.csproj" />
+  </Folder>
+  <Project Path="XppLab.Api/XppLab.Api.csproj" />
+  <Project Path="XppLab.Infrastructure/XppLab.Infrastructure.csproj" />
+  <Project Path="XppLab.Interpreter/XppLab.Interpreter.csproj" />
+</Solution>
