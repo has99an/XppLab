@@ -25,6 +25,8 @@ XppLab runs a **deterministic educational subset** of X++ implemented as a lexer
 
 ## Behavioral notes and deliberate educational simplifications
 
+- **Select-only keywords** (`order`, `by`, `asc`, `desc`, `join`, `exists`, `notExists`, `firstOnly`, `firstOnly10`, `firstOnly100`, `forUpdate`) are contextual: they are recognized only inside a `select`/`while select` clause, so identifiers such as a class named `Order` and collection members such as `set.exists(...)` remain valid.
+- `Types::*` enum tokens also accept type names such as `Types::Container` in collection constructors.
 - **Top-level statements and standalone `static` methods** are educational shorthand so beginners can run short snippets without a full AOT class/project. Real F&O requires an AOT class or form method.
 - **String comparisons** (`==`, `<`, `order by`) are case-insensitive, matching documented X++ string comparison behavior.
 - **Integer division** truncates toward zero; `mod` is the X++ keyword for remainder.

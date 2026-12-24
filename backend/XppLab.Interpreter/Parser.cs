@@ -559,7 +559,9 @@ public sealed class Parser
                 Advance();
                 if (MatchKind(TokenKind.ColonColon))
                 {
-                    var member = ExpectKind(TokenKind.Identifier, "enum or type name");
+                    var member = Current.Kind is TokenKind.Identifier or TokenKind.TypeKeyword
+                        ? Advance()
+                        : ExpectKind(TokenKind.Identifier, "enum or type name");
                     return new IdentifierExpression(t.Text + "::" + member.Text,
                         new SourceSpan(t.Span.Offset, member.Span.Offset + member.Span.Length - t.Span.Offset,
                             t.Span.Line, t.Span.Column, member.Span.EndLine, member.Span.EndColumn));

@@ -9,12 +9,14 @@ namespace XppLab.Interpreter;
 /// </summary>
 public sealed class Lexer
 {
+    // Select modifiers (firstOnly, order by, join, exists, ...) are contextual: they only
+    // have special meaning inside a select clause so identifiers such as `Order` and
+    // collection members such as `set.exists(...)` remain valid.
     private static readonly HashSet<string> Keywords = new(StringComparer.OrdinalIgnoreCase)
     {
         "if", "else", "while", "for", "break", "continue", "return", "class", "extends",
         "public", "private", "protected", "static", "new", "this", "super", "true", "false",
-        "mod", "select", "firstOnly", "firstOnly10", "firstOnly100", "where", "order", "by",
-        "asc", "desc", "join", "exists", "notExists", "forUpdate", "void"
+        "mod", "select", "where", "void"
     };
 
     private static readonly HashSet<string> TypeKeywords = new(StringComparer.OrdinalIgnoreCase)

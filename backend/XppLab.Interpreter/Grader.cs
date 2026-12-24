@@ -162,7 +162,7 @@ public static class Grader
             results.Add(new AssertionResult(ok, ok ? "Return value matches." : "Return value does not match.", expected, actual));
         }
 
-        if (a.TryGetPropertyValue("maxSteps", out var maxSteps))
+        if (a.TryGetPropertyValue("maxSteps", out var maxSteps) && maxSteps is JsonValue)
         {
             int limit = maxSteps.GetValue<int>();
             results.Add(run.Steps <= limit
