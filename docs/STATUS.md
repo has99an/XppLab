@@ -1,0 +1,2 @@
+# Status
+Initial repository contains React/Monaco lesson prototype, light/dark/system theme, .NET API with single regex-validated exercise, PostgreSQL compose configuration. Build/runtime not yet verified. No EF integration, auth, interpreter, full curriculum, CI or deployment verified. Follow IMPLEMENTATION.md milestones and record commit/test evidence here.
