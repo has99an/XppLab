@@ -38,6 +38,15 @@ npm run dev
 
 Vite proxies API requests to the local backend. Register a new learner account or browse the curriculum/playground as a guest.
 
+## Optional integrations
+
+Both are disabled by default; the learning flow does not depend on either.
+
+- **AI tutor**: set server-side `Tutor__Enabled=true`, `Tutor__Model` to an available model, and `OPENAI_API_KEY` (or `Tutor__ApiKey`). The learner must explicitly opt in before a bounded lesson/question/code payload is sent to the OpenAI Responses API. Grading remains deterministic. Provider timeouts fall back to the local guide.
+- **Password recovery**: set `Recovery__Enabled=true`, `Recovery__PublicBaseUrl`, `Recovery__SmtpHost`, `Recovery__SmtpPort` (default 587), `Recovery__From`, and SMTP credentials if required. The server uses STARTTLS and one-hour Identity reset tokens. Set the public URL to the actual HTTPS application URL. Test delivery and reset flow on the deployment environment before exposing the service.
+
+Docker Compose forwards the optional variables from the untracked local `.env` file. Do not commit credentials.
+
 ## Verify
 
 ```sh
@@ -63,5 +72,5 @@ Set `XPPLAB_WEB_URL` for a different test URL. Optionally set `CHROMIUM_PATH` to
 - Guest can execute code; account required to persist attempts, drafts and progression.
 - Fictional data only. Do not enter employer, customer, proprietary or confidential code.
 - AOT, extensions, forms and other F&O-specific constructs are labeled design/reading where not supported by the interpreter.
-- The course guide is rule-based. No OpenAI provider or email provider is configured in this version.
+- The local course guide works without any external service. An optional OpenAI tutor and SMTP password recovery are implemented but disabled until configured. No external API or SMTP credentials are included.
 - Read [current status](docs/STATUS.md), [quality review](docs/QUALITY-REVIEW.md) and [runtime support](docs/XPP-SUPPORT.md) before treating this as production-ready. GitHub is source hosting; public application deployment requires a separate hosting environment, HTTPS, persistent database and operational hardening.

@@ -4,6 +4,14 @@ test("beginner lesson: register, run, trace, grade, persist and switch theme", a
   page,
   request,
 }) => {
+  // Serverless Chromium builds can crash in native Monaco text input;
+  // its supported plain-text mode exercises the exact same real API.
+  // Standard Playwright Chromium in CI verifies Monaco itself.
+  const plain = Boolean(process.env.CHROMIUM_PATH);
+  if (plain)
+    await page.addInitScript(() =>
+      localStorage.setItem("xpplab-editor-mode", "plain"),
+    );
   const unexpected: string[] = [];
   page.on("pageerror", (e) => unexpected.push(e.message));
   const moduleResponse = await request.get("/api/v1/modules/foundations");
@@ -31,12 +39,22 @@ test("beginner lesson: register, run, trace, grade, persist and switch theme", a
 
   await page.goto(url);
   await expect(
-    page.getByRole("heading", { name: lesson.title, exact: true }),
+    page.getByRole("heading", { name: lesson.title, exact: true, level: 1 }),
   ).toBeVisible();
-  const editor = page.locator(".monaco-editor .view-lines").first();
-  await editor.click();
-  await page.keyboard.press("Control+a");
-  await page.keyboard.insertText("int quantity = 10;\ninfo(quantity);");
+  if (plain) {
+    const input = page.getByRole("textbox", { name: "X++ source editor" });
+    await expect(input).toBeEditable();
+    await input.fill("int quantity = 10;\ninfo(quantity);");
+  } else {
+    const editor = page.locator(".monaco-editor textarea").first();
+    await expect(editor).toBeAttached();
+    await expect(
+      page.getByRole("button", { name: "Run", exact: true }),
+    ).toBeEnabled();
+    await editor.focus();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText("int quantity = 10;\ninfo(quantity);");
+  }
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.locator(".console")).toHaveText("10");
   await page.getByRole("button", { name: "Trace", exact: true }).click();
@@ -47,13 +65,27 @@ test("beginner lesson: register, run, trace, grade, persist and switch theme", a
   await expect(page.getByText("Correct — exercise passed.")).toBeVisible();
   await page.getByRole("button", { name: "Dark theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  if (process.env.XPPLAB_CAPTURE)
+    await page.screenshot({
+      path: process.env.XPPLAB_CAPTURE + "/lesson-dark.png",
+      fullPage: true,
+    });
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.getByText("Passed", { exact: true })).toBeVisible();
-  await expect(page.locator(".monaco-editor")).toContainText("quantity");
+  if (plain)
+    await expect(
+      page.getByRole("textbox", { name: "X++ source editor" }),
+    ).toHaveValue("int quantity = 10;\ninfo(quantity);");
+  else await expect(page.locator(".monaco-editor")).toContainText("quantity");
   await page.getByRole("button", { name: "Light theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   expect(unexpected).toEqual([]);
+  if (process.env.XPPLAB_CAPTURE)
+    await page.screenshot({
+      path: process.env.XPPLAB_CAPTURE + "/lesson-light.png",
+      fullPage: true,
+    });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Open menu" }).click();

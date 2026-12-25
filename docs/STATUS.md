@@ -24,3 +24,11 @@
 - Content: 12 modules, 37 skills, 263 lessons, 789 exercises (384 code, 192 predict, 71 multiple-choice, 71 fill, 71 reorder), 4 projects and 53 reference entries. Reproducible finalization validates every exercise and now checks MC distractors.
 - Passed .NET 10 build and **22/22 interpreter tests** plus **14/14 PostgreSQL API integration tests**. Frontend typecheck/production build passed; Monaco remains a substantial lazy-loaded chunk.
 - Local Docker Compose, source lockfile, CI and browser test source added. See QUALITY-REVIEW.md for known content, runtime, privacy and production release gates.
+
+## Optional providers and environment verification
+
+- Optional OpenAI Responses API tutor, with explicit learner opt-in, bounded context/output, provider timeout and local fallback; mock HTTP handler verifies request/response contract without credentials.
+- Optional SMTP password reset, one-hour Identity token, generic request response and recovery forms. Verified password reset against PostgreSQL Identity; live mail/API delivery not tested without credentials.
+- Added a persistent, optional plain-text editor mode for accessibility/lower resource use; Monaco remains the default.
+- **22/22 interpreter tests** and **17/17 API/provider tests** passed locally. Latest Vite production build passed. GitHub Actions CI for the initial full-stack commit passed.
+- Browser launch, register and lesson navigation verified locally against real PostgreSQL and API. The available serverless Chromium binary has crashed during native editor interaction; full browser test is included in GitHub CI for standard Chromium. This is not a claim of passing all browser end-to-end checks.

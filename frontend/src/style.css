@@ -1319,3 +1319,32 @@ td {
   scroll-behavior: auto !important;
   transition: none !important;
 }
+
+.editor-mode {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 12px;
+  background: var(--editor);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.editor-mode button {
+  background: transparent;
+  border: 0;
+  padding: 4px 0;
+  min-height: 28px;
+  color: var(--muted);
+}
+.plain-editor {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  resize: vertical;
+  padding: 16px;
+  background: var(--editor);
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  line-height: 1.65;
+  tab-size: 4;
+}

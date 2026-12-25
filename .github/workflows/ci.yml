@@ -43,3 +43,20 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Browser smoke test
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          Xpplab__ConnectionString: Host=localhost;Port=5433;Database=xpplab_test;Username=xpplab;Password=xpplab_ci_test
+          Seed__Enable: 'true'
+        run: |
+          dotnet run --project backend/XppLab.Api --no-build --no-launch-profile --urls http://127.0.0.1:5080 > api.log 2>&1 &
+          (cd frontend && npm exec vite preview -- --host 127.0.0.1 --port 5173) > web.log 2>&1 &
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:5080/health/ready && curl -fsS http://127.0.0.1:5173/api/v1/modules > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:5080/health/ready
+          cd frontend
+          npm run test:e2e

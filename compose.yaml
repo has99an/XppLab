@@ -22,6 +22,16 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       Xpplab__ConnectionString: Host=db;Port=5432;Database=xpplab;Username=xpplab;Password=${POSTGRES_PASSWORD}
       Seed__Enable: "true"
+      Tutor__Enabled: ${Tutor__Enabled:-false}
+      Tutor__Model: ${Tutor__Model:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      Recovery__Enabled: ${Recovery__Enabled:-false}
+      Recovery__PublicBaseUrl: ${Recovery__PublicBaseUrl:-}
+      Recovery__SmtpHost: ${Recovery__SmtpHost:-}
+      Recovery__SmtpPort: ${Recovery__SmtpPort:-587}
+      Recovery__From: ${Recovery__From:-}
+      Recovery__SmtpUsername: ${Recovery__SmtpUsername:-}
+      Recovery__SmtpPassword: ${Recovery__SmtpPassword:-}
     depends_on:
       db:
         condition: service_healthy

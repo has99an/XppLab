@@ -77,10 +77,50 @@ const LazyEditor = lazy(() =>
   import("./editor").then((m) => ({ default: m.CodeEditor })),
 );
 function CodeEditor(props: React.ComponentProps<typeof LazyEditor>) {
+  const [plain, setPlain] = useState(
+    () => localStorage.getItem("xpplab-editor-mode") === "plain",
+  );
+  function toggle() {
+    setPlain((value) => {
+      localStorage.setItem("xpplab-editor-mode", value ? "monaco" : "plain");
+      return !value;
+    });
+  }
   return (
-    <Suspense fallback={<div className="loading">Loading editor…</div>}>
-      <LazyEditor {...props} />
-    </Suspense>
+    <div className="editor-container">
+      <div className="editor-mode">
+        <button type="button" className="text-link" onClick={toggle}>
+          {plain ? "Use Monaco editor" : "Use plain text editor"}
+        </button>
+      </div>
+      {plain ? (
+        <textarea
+          aria-label="X++ source editor"
+          className="plain-editor"
+          style={{ height: props.height ?? "360px", fontSize: props.fontSize }}
+          spellCheck={false}
+          readOnly={props.readOnly}
+          value={props.code}
+          onChange={(event) => props.onChange(event.target.value)}
+          onKeyDown={(event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+              event.preventDefault();
+              if (event.shiftKey) props.onCheck?.();
+              else props.onRun?.();
+            }
+          }}
+        />
+      ) : (
+        <Suspense fallback={<div className="loading">Loading editor…</div>}>
+          <LazyEditor {...props} />
+        </Suspense>
+      )}
+      {plain && props.line && (
+        <small className="muted editor-mode" aria-live="polite">
+          Trace: line {props.line}
+        </small>
+      )}
+    </div>
   );
 }
 import "./style.css";
@@ -369,6 +409,8 @@ function Shell() {
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/login" element={<AuthPage />} />
             <Route path="/register" element={<AuthPage register />} />
+            <Route path="/forgot-password" element={<RecoveryPage />} />
+            <Route path="/reset-password" element={<RecoveryPage reset />} />
             <Route
               path="*"
               element={
@@ -1138,13 +1180,18 @@ function ExerciseTask({ exercise: e }: { exercise: Exercise }) {
             </button>
           </div>
           {hint && <Markdown>{hint}</Markdown>}
-          {tutorOpen && <Tutor exerciseId={e.id} />}
+          {tutorOpen && <Tutor exerciseId={e.id} code={codeTask ? code : ""} />}
         </div>
       )}
     </>
   );
 }
-function Tutor({ exerciseId }: { exerciseId: string }) {
+function Tutor({ exerciseId, code }: { exerciseId: string; code: string }) {
+  const availability = useLoad(
+    () => api<{ aiAvailable: boolean }>("/tutor/status"),
+    [],
+  );
+  const [useAi, setUseAi] = useState(false);
   const [message, setMessage] = useState(""),
     [items, setItems] = useState<{ role: string; text: string }[]>([]),
     [busy, setBusy] = useState(false),
@@ -1161,7 +1208,7 @@ function Tutor({ exerciseId }: { exerciseId: string }) {
       const d = await api<{ explanation: string; provider?: string }>(
         "/tutor/messages",
         "POST",
-        { message: text, exerciseId },
+        { message: text, exerciseId, useAi, ...(useAi ? { code } : {}) },
       );
       setItems((v) => [
         ...v,
@@ -1180,8 +1227,10 @@ function Tutor({ exerciseId }: { exerciseId: string }) {
     <div className="tutor">
       <h3>Course guide</h3>
       <small>
-        Rule-based course guide, not AI. Do not enter employer or confidential
-        code.
+        {availability.data?.aiAvailable
+          ? "Use the local guide or opt in to AI assistance."
+          : "Rule-based course guide, not AI."}{" "}
+        Do not enter employer or confidential code.
       </small>
       {items.map((i, n) => (
         <div className="tutor-message" key={n}>
@@ -1200,8 +1249,19 @@ function Tutor({ exerciseId }: { exerciseId: string }) {
             maxLength={2000}
           />
         </label>
+        {availability.data?.aiAvailable && (
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={useAi}
+              onChange={(e) => setUseAi(e.target.checked)}
+            />{" "}
+            Send my question, public lesson context and current editor code to
+            OpenAI for AI assistance.
+          </label>
+        )}
         <button className="primary" disabled={busy || !message.trim()}>
-          Ask guide
+          {useAi ? "Ask AI tutor" : "Ask guide"}
         </button>
       </form>
     </div>
@@ -1963,6 +2023,11 @@ function AuthPage({ register = false }: { register?: boolean }) {
             <ArrowRight size={18} />
           </button>
         </form>
+        {!register && (
+          <p>
+            <Link to="/forgot-password">Forgot your password?</Link>
+          </p>
+        )}
         <p>
           {register ? "Already registered?" : "New to XppLab?"}{" "}
           <Link to={register ? "/login" : "/register"}>
@@ -1981,6 +2046,117 @@ function AuthPage({ register = false }: { register?: boolean }) {
         </h2>
         <p>A practical field guide to writing X++.</p>
       </div>
+    </div>
+  );
+}
+function RecoveryPage({ reset = false }: { reset?: boolean }) {
+  const capabilities = useLoad(
+    () => api<{ passwordRecovery: boolean }>("/auth/capabilities"),
+    [],
+  );
+  const [email, setEmail] = useState(""),
+    [password, setPassword] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [message, setMessage] = useState("");
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const userId = fragment.get("user"),
+    token = fragment.get("token");
+  const ready = reset
+    ? Boolean(userId && token)
+    : capabilities.data?.passwordRecovery === true;
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      if (reset) {
+        await api("/auth/reset-password", "POST", { userId, token, password });
+        setMessage("Password reset. You can now sign in.");
+        setPassword("");
+        history.replaceState(null, "", location.pathname);
+      } else {
+        const response = await api<{ message: string }>(
+          "/auth/forgot-password",
+          "POST",
+          { email },
+        );
+        setMessage(response.message);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="page narrow">
+      <PageHeading
+        title={reset ? "Choose a new password" : "Reset your password"}
+        description={
+          reset
+            ? "Use a strong new password for your account."
+            : "Enter your account email to request a reset link."
+        }
+      />
+      {!reset && <Loading {...capabilities} />}
+      {!ready && !message && !capabilities.loading && (
+        <div className="notice">
+          {reset
+            ? "This reset link is incomplete or invalid."
+            : "Email recovery is not configured on this server."}
+        </div>
+      )}
+      {error && (
+        <div className="notice error" role="alert">
+          {error}
+        </div>
+      )}
+      {message && (
+        <div className="notice success" role="status">
+          {message}
+        </div>
+      )}
+      {ready && (!reset || !message) && (
+        <form className="auth-form" onSubmit={submit}>
+          {reset ? (
+            <label>
+              New password
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                minLength={8}
+                maxLength={128}
+                required
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+          ) : (
+            <label>
+              Email address
+              <input
+                type="email"
+                autoComplete="email"
+                value={email}
+                required
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+          )}
+          <button className="primary" disabled={busy}>
+            {busy
+              ? "Please wait…"
+              : reset
+                ? "Reset password"
+                : "Send reset link"}
+          </button>
+        </form>
+      )}
+      <Link className="button" to="/login">
+        Back to sign in
+      </Link>
     </div>
   );
 }

@@ -7,6 +7,8 @@ namespace XppLab.Api.Endpoints;
 
 public record RegisterRequest(string Email, string DisplayName, string Password);
 public record LoginRequest(string Email, string Password);
+public record ForgotPasswordRequest(string Email);
+public record ResetPasswordRequest(Guid UserId, string Token, string Password);
 public record AuthResponse(string UserId, string Email, string DisplayName);
 
 public static class AuthEndpoints
@@ -59,6 +61,36 @@ public static class AuthEndpoints
                 return ApiHelpers.Unauthenticated();
             return Results.Ok(new AuthResponse(user.Id.ToString(), user.Email!, user.DisplayName!));
         });
+
+        api.MapGet("/auth/capabilities", (RecoveryEmail email) => Results.Ok(new { passwordRecovery = email.Enabled }));
+        api.MapPost("/auth/forgot-password", async (ForgotPasswordRequest request, RecoveryEmail email,
+            UserManager<AppUser> users, HttpContext ctx) =>
+        {
+            if (!email.Enabled) return Results.Problem(statusCode: 503, title: "Password recovery is not configured.");
+            if (!string.IsNullOrWhiteSpace(request.Email) && request.Email.Length <= 254)
+            {
+                var user = await users.FindByEmailAsync(request.Email.Trim());
+                if (user is not null && user.Email is not null)
+                {
+                    var token = await users.GeneratePasswordResetTokenAsync(user);
+                    await email.SendAsync(user.Email, user.Id, token, ctx.RequestAborted);
+                }
+            }
+            return Results.Ok(new { status = "requested", message = "If the account exists, we will send a reset link." });
+        }).RequireRateLimiting("recovery");
+
+        api.MapPost("/auth/reset-password", async (ResetPasswordRequest request, UserManager<AppUser> users) =>
+        {
+            if (request.UserId == Guid.Empty || string.IsNullOrEmpty(request.Token) || request.Token.Length > 4096 ||
+                string.IsNullOrEmpty(request.Password) || request.Password.Length > 128)
+                return Results.BadRequest(new { error = "Invalid or expired reset request." });
+            var user = await users.FindByIdAsync(request.UserId.ToString());
+            if (user is null) return Results.BadRequest(new { error = "Invalid or expired reset request." });
+            var result = await users.ResetPasswordAsync(user, request.Token, request.Password);
+            if (!result.Succeeded)
+                return Results.BadRequest(new { error = string.Join("; ", result.Errors.Select(e => e.Description)) });
+            return Results.Ok(new { status = "reset" });
+        }).RequireRateLimiting("recovery");
 
         api.MapGet("/auth/antiforgery", (IAntiforgery antiforgery, HttpContext ctx) =>
         {

@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using XppLab.Infrastructure.Entities;
 
 namespace XppLab.Api.IntegrationTests;
 
@@ -317,5 +320,39 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
         var progress = await client.GetFromJsonAsync<JsonElement>("/api/v1/progress");
         Assert.DoesNotContain(progress.GetProperty("passedExerciseIds").EnumerateArray(), e => e.GetString() == id);
         Assert.DoesNotContain(progress.GetProperty("lessons").EnumerateArray(), e => e.GetProperty("completed").GetBoolean());
+    }
+
+    [Fact]
+    public async Task OptionalProvidersAreDisabledByDefaultAndTutorFallsBack()
+    {
+        using var client = await CreateAuthedClientAsync(UniqueEmail());
+        var tutor = await client.GetFromJsonAsync<JsonElement>("/api/v1/tutor/status");
+        Assert.False(tutor.GetProperty("aiAvailable").GetBoolean());
+        var guide = await client.PostAsJsonAsync("/api/v1/tutor/messages", new { message = "How do I fix a syntax error?", useAi = true });
+        Assert.True(guide.IsSuccessStatusCode);
+        var result = await guide.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("course-guide", result.GetProperty("provider").GetString());
+        var capabilities = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/capabilities");
+        Assert.False(capabilities.GetProperty("passwordRecovery").GetBoolean());
+        var recovery = await client.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "unknown@example.test" });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, recovery.StatusCode);
+    }
+
+    [Fact]
+    public async Task ValidIdentityResetTokenChangesPassword()
+    {
+        var email = UniqueEmail();
+        using var client = await CreateAuthedClientAsync(email);
+        using var scope = _factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var user = await users.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        var token = await users.GeneratePasswordResetTokenAsync(user);
+        using var guest = await CreateClientAsync();
+        var response = await guest.PostAsJsonAsync("/api/v1/auth/reset-password",
+            new { userId = user.Id, token, password = "NewPassw0rd!" });
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        var login = await guest.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "NewPassw0rd!" });
+        Assert.True(login.IsSuccessStatusCode, await login.Content.ReadAsStringAsync());
     }
 }
