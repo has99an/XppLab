@@ -13,7 +13,19 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
         _factory = factory;
     }
 
-    private HttpClient CreateClient() => _factory.CreateClient();
+    private async Task<HttpClient> CreateClientAsync()
+    {
+        var client = _factory.CreateClient();
+        await RefreshCsrf(client);
+        return client;
+    }
+
+    private static async Task RefreshCsrf(HttpClient client)
+    {
+        var token = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/antiforgery");
+        client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", token.GetProperty("token").GetString());
+    }
 
     private static string UniqueEmail() => "it-" + Guid.NewGuid().ToString("N") + "@example.com";
 
@@ -53,7 +65,7 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
 
     private async Task<HttpClient> CreateAuthedClientAsync(string email)
     {
-        var client = CreateClient();
+        var client = await CreateClientAsync();
         var register = await client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             email,
@@ -65,30 +77,15 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
             register = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "Passw0rd!" });
         }
 
-        string? cookie = null;
-        if (register.Headers.TryGetValues("Set-Cookie", out var values))
-        {
-            foreach (var value in values)
-            {
-                if (value.StartsWith(".AspNetCore.Identity.Application=", StringComparison.Ordinal))
-                {
-                    cookie = value.Split(';')[0];
-                }
-            }
-        }
-
-        var authed = CreateClient();
-        if (cookie is not null)
-        {
-            authed.DefaultRequestHeaders.Add("Cookie", cookie);
-        }
-        return authed;
+        Assert.True(register.IsSuccessStatusCode, await register.Content.ReadAsStringAsync());
+        await RefreshCsrf(client);
+        return client;
     }
 
     [Fact]
     public async Task HealthLive_ReturnsLiveStatus()
     {
-        var client = CreateClient();
+        var client = await CreateClientAsync();
         var response = await client.GetAsync("/health/live");
         Assert.True(response.IsSuccessStatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -98,7 +95,7 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
     [Fact]
     public async Task GetModules_ReturnsSeededModules()
     {
-        var client = CreateClient();
+        var client = await CreateClientAsync();
         var response = await client.GetAsync("/api/v1/modules");
         Assert.True(response.IsSuccessStatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -109,7 +106,7 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
     [Fact]
     public async Task GetExercise_DoesNotLeakSolutionOrHiddenTests()
     {
-        var client = CreateClient();
+        var client = await CreateClientAsync();
         var list = await client.GetFromJsonAsync<JsonElement>("/api/v1/exercises");
         var exercise = FindExerciseBySlug(list, "first-variable-guided");
         Assert.NotNull(exercise);
@@ -134,7 +131,7 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
     [Fact]
     public async Task CheckExerciseWithCorrectSolution_Passes_AndIsIdempotent()
     {
-        var client = CreateClient();
+        var client = await CreateClientAsync();
         var list = await client.GetFromJsonAsync<JsonElement>("/api/v1/exercises");
         var exercise = FindExerciseBySlug(list, "first-variable-guided");
         Assert.NotNull(exercise);
@@ -160,7 +157,7 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
     [Fact]
     public async Task CheckExerciseWithWrongCode_Fails()
     {
-        var client = CreateClient();
+        var client = await CreateClientAsync();
         var list = await client.GetFromJsonAsync<JsonElement>("/api/v1/exercises");
         var exercise = FindExerciseBySlug(list, "first-variable-guided");
         Assert.NotNull(exercise);
@@ -177,7 +174,7 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
     [Fact]
     public async Task CheckMultipleChoiceWithCorrectAnswer_Passes()
     {
-        var client = CreateClient();
+        var client = await CreateClientAsync();
         var list = await client.GetFromJsonAsync<JsonElement>("/api/v1/exercises");
         var exercise = FindExerciseBySlug(list, "aot-overview-concept");
         Assert.NotNull(exercise);
@@ -194,7 +191,7 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
     [Fact]
     public async Task DraftRevisionConflict_Returns409()
     {
-        var client = CreateClient();
+        var client = await CreateClientAsync();
         var list = await client.GetFromJsonAsync<JsonElement>("/api/v1/exercises");
         var exercise = FindExerciseBySlug(list, "first-variable-guided");
         Assert.NotNull(exercise);
@@ -238,7 +235,7 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
     [Fact]
     public async Task ExerciseHints_ReturnProgressiveHints()
     {
-        var client = CreateClient();
+        var client = await CreateClientAsync();
         var list = await client.GetFromJsonAsync<JsonElement>("/api/v1/exercises");
         var exercise = FindExerciseBySlug(list, "first-variable-guided");
         Assert.NotNull(exercise);
@@ -255,7 +252,7 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
     [Fact]
     public async Task ExecutionRun_ReturnsOutput()
     {
-        var client = CreateClient();
+        var client = await CreateClientAsync();
         var response = await client.PostAsJsonAsync("/api/v1/execution/run", new { code = "info(2+3);" });
         Assert.True(response.IsSuccessStatusCode);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -269,7 +266,7 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
     [Fact]
     public async Task ProtectedEndpoints_Return401_WhenUnauthenticated()
     {
-        var client = CreateClient();
+        var client = await CreateClientAsync();
         var account = await client.GetAsync("/api/v1/account");
         Assert.Equal(HttpStatusCode.Unauthorized, account.StatusCode);
 
@@ -279,5 +276,46 @@ public sealed class ApiIntegrationTests : IClassFixture<XppLabWebApplicationFact
 
         var hints = await client.PostAsync("/api/v1/exercises/00000000-0000-0000-0000-000000000000/hints/1", new StringContent(string.Empty));
         Assert.Equal(HttpStatusCode.Unauthorized, hints.StatusCode);
+    }
+
+    [Fact]
+    public async Task WrongChoiceFailsAndDoesNotExposeAnswer()
+    {
+        using var client = await CreateAuthedClientAsync(UniqueEmail());
+        var list = await client.GetFromJsonAsync<JsonElement>("/api/v1/exercises");
+        var exercise = FindExerciseBySlug(list, "aot-overview-concept")!.Value;
+        var id = exercise.GetProperty("id").GetString();
+        var detail = await client.GetFromJsonAsync<JsonElement>($"/api/v1/exercises/{id}");
+        Assert.True(detail.GetProperty("options").GetArrayLength() > 1);
+        var wrong = await client.PostAsJsonAsync($"/api/v1/exercises/{id}/check",
+            new { code = "", answer = "not a valid answer", clientAttemptId = "wrong" });
+        Assert.True(wrong.IsSuccessStatusCode, await wrong.Content.ReadAsStringAsync());
+        var result = await wrong.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(result.GetProperty("passed").GetBoolean());
+        Assert.DoesNotContain("The design-time hierarchy of application objects", result.GetRawText());
+    }
+
+    [Fact]
+    public async Task ExecutionMutationWithoutCsrfIsRejected()
+    {
+        using var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/v1/execution/run", new { code = "info(2);", mode = "output" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task FailedExerciseDoesNotCompleteLessonAndHintsCannotBeSkipped()
+    {
+        using var client = await CreateAuthedClientAsync(UniqueEmail());
+        var list = await client.GetFromJsonAsync<JsonElement>("/api/v1/exercises");
+        var id = FindExerciseBySlug(list, "first-variable-guided")!.Value.GetProperty("id").GetString();
+        var jump = await client.PostAsync($"/api/v1/exercises/{id}/hints/6", new StringContent(""));
+        Assert.Equal(HttpStatusCode.BadRequest, jump.StatusCode);
+        var response = await client.PostAsJsonAsync($"/api/v1/exercises/{id}/check",
+            new { code = "info(0);", answer = "", clientAttemptId = "wrong", hintsUsed = 0 });
+        Assert.True(response.IsSuccessStatusCode);
+        var progress = await client.GetFromJsonAsync<JsonElement>("/api/v1/progress");
+        Assert.DoesNotContain(progress.GetProperty("passedExerciseIds").EnumerateArray(), e => e.GetString() == id);
+        Assert.DoesNotContain(progress.GetProperty("lessons").EnumerateArray(), e => e.GetProperty("completed").GetBoolean());
     }
 }

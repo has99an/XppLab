@@ -45,8 +45,8 @@ public static class Grader
             string effectiveCode = string.Join("\n", new[] { prelude, code, assertCode }.Where(x => !string.IsNullOrEmpty(x)));
 
             var runOptions = options is null
-                ? new RunOptions(company)
-                : new RunOptions(company, options.WallClock, options.CancellationToken);
+                ? new RunOptions(company, CollectTrace: false)
+                : new RunOptions(company, options.WallClock, options.CancellationToken, CollectTrace: false);
             var run = XppRunner.Run(effectiveCode, runOptions);
             var assertions = JsonNode.Parse(string.IsNullOrWhiteSpace(testCase.AssertionJson) ? "{}" : testCase.AssertionJson) as JsonObject ?? new JsonObject();
             var results = EvaluateAssertions(assertions, run, code);
@@ -56,6 +56,7 @@ public static class Grader
             if (isPublic) { publicTotal++; if (passed) publicPassed++; publicResults.AddRange(results); }
             else { hiddenTotal++; if (passed) hiddenPassed++; }
 
+            if (!isPublic) continue;
             lastOutput = run.Output.ToList();
             lastDiagnostics = run.Diagnostics.ToList();
             lastTrace = run.Trace.ToList();
@@ -64,8 +65,8 @@ public static class Grader
             lastDuration = run.DurationMs;
         }
 
-        bool overall = publicTotal > 0 ? publicPassed == publicTotal && hiddenPassed == hiddenTotal
-            : hiddenPassed == hiddenTotal && lastDiagnostics.All(d => d.Severity != DiagnosticSeverity.Error);
+        bool overall = cases.Count > 0 && (publicTotal > 0 ? publicPassed == publicTotal && hiddenPassed == hiddenTotal
+            : hiddenPassed == hiddenTotal);
 
         return new GradeResult(overall, publicResults, publicPassed, publicTotal, hiddenPassed, hiddenTotal,
             lastOutput, lastDiagnostics, lastTrace, lastVars, lastSteps, lastDuration);
@@ -83,7 +84,7 @@ public static class Grader
                 ? string.Equals(submitted, expected, StringComparison.OrdinalIgnoreCase)
                 : string.Equals(submitted, expected, StringComparison.Ordinal);
             return new AssertionResult(ok, ok ? "Correct." : "Not quite. Review the expected result.",
-                expected, submitted);
+                ok ? expected : null, submitted);
         }
         if (assertions.TryGetPropertyValue("answerSet", out var setNode) && setNode is JsonArray arr)
         {
@@ -96,7 +97,7 @@ public static class Grader
             var actualItems = submitted.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             bool ok = expectedItems.SequenceEqual(actualItems, StringComparer.OrdinalIgnoreCase);
             return new AssertionResult(ok, ok ? "Correct order." : "The steps are not in the right order.",
-                string.Join(" | ", expectedItems), string.Join(" | ", actualItems));
+                ok ? string.Join(" | ", expectedItems) : null, string.Join(" | ", actualItems));
         }
         return new AssertionResult(false, "This exercise cannot be graded with the submitted answer.");
     }

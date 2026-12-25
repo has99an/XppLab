@@ -271,4 +271,30 @@ public class InterpreterTests
         Assert.True(r.Success, string.Join("; ", r.Diagnostics));
         Assert.Contains(r.Trace, f => f.Variables.TryGetValue("a", out var v) && v.Contains("5"));
     }
+
+    [Fact]
+    public void ExcessiveUnaryAndBinaryChainsAreRejected()
+    {
+        foreach (var code in new[] {
+            "info(" + string.Concat(Enumerable.Repeat("!", 200)) + "true);",
+            "info(" + string.Join("+", Enumerable.Repeat("1", 200)) + ");"
+        })
+        {
+            var result = XppRunner.Run(code);
+            Assert.False(result.Success);
+            Assert.Contains(result.Diagnostics, d => d.Code == "XPP_NESTING_LIMIT");
+        }
+    }
+
+    [Fact]
+    public void WrongAnswersNeverExposeCorrectValueAndEmptyCasesFail()
+    {
+        var wrong = Grader.GradeAnswer("multiple-choice", "wrong", """{"answer":"right"}""");
+        Assert.False(wrong.Passed);
+        Assert.Null(wrong.Expected);
+        var order = Grader.GradeAnswer("reorder", "1|2", """{"orderedSequence":["2","1"]}""");
+        Assert.False(order.Passed);
+        Assert.Null(order.Expected);
+        Assert.False(Grader.GradeCode("info(1);", Array.Empty<TestCaseSpec>()).Passed);
+    }
 }

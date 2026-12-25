@@ -10,7 +10,7 @@ public static class ExecutionEndpoints
 {
     public static void Map(IEndpointRouteBuilder api)
     {
-        api.MapPost("/execution/run", async (RunRequest req) =>
+        api.MapPost("/execution/run", (RunRequest req, HttpContext ctx) =>
         {
             var code = req.Code ?? string.Empty;
             if (code.Length > ExecutionBudget.MaxCodeLength)
@@ -20,7 +20,7 @@ public static class ExecutionEndpoints
 
             var mode = string.IsNullOrEmpty(req.Mode) ? "output" : req.Mode;
             var collectTrace = mode.Equals("trace", StringComparison.OrdinalIgnoreCase);
-            var run = XppRunner.Run(code, new RunOptions(CollectTrace: collectTrace));
+            var run = XppRunner.Run(code, new RunOptions(CancellationToken: ctx.RequestAborted, CollectTrace: collectTrace));
 
             var diagnostics = run.Diagnostics.Select(d => new
             {

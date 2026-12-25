@@ -16,3 +16,11 @@
 - Added EF Core entity/model definitions in `backend/XppLab.Infrastructure` (`AppDbContext`, entities for Identity user, preferences, modules/skills/lessons/versions/exercises/tests/hints, attempts, drafts, progress, mastery, reviews, projects, milestones, submissions, sandbox datasets, tutor sessions/messages, reference entries) and cleaned the last `Grader.cs` nullable warning.
 - Verification: `dotnet build backend/XppLab.slnx --nologo` — success, 0 warnings; `dotnet test backend/tests/XppLab.Interpreter.Tests/XppLab.Interpreter.Tests.csproj --nologo` — **20/20 passed**; content finalize — **789 exercises validated, 0 failures**; regeneration is byte-identical (sha256 `2d4b961c...f56d22e65aca37f`).
 - `docs/XPP-SUPPORT.md` documents the contextual keyword behavior.
+
+## Full-stack learning workspace and remediation (2026-12-25)
+
+- API and PostgreSQL: Identity cookie auth and antiforgery, seeded curriculum, explicit public DTOs, attempts, draft revisions, server-side hint records (new EF migration), lesson completion, mastery, spaced review, project submissions and account export/deletion.
+- UI: dashboard, syllabus/module/lesson, five interactive exercise types, filtered practice and independent challenges, playground, fictional F&O sandbox, projects with milestone submissions/history, progress, reference, account/settings and contextual rule-based guide. Self-hosted Monaco X++ syntax, real diagnostics and trace, lazy-loaded editor, light/dark/system themes, responsive layout.
+- Content: 12 modules, 37 skills, 263 lessons, 789 exercises (384 code, 192 predict, 71 multiple-choice, 71 fill, 71 reorder), 4 projects and 53 reference entries. Reproducible finalization validates every exercise and now checks MC distractors.
+- Passed .NET 10 build and **22/22 interpreter tests** plus **14/14 PostgreSQL API integration tests**. Frontend typecheck/production build passed; Monaco remains a substantial lazy-loaded chunk.
+- Local Docker Compose, source lockfile, CI and browser test source added. See QUALITY-REVIEW.md for known content, runtime, privacy and production release gates.

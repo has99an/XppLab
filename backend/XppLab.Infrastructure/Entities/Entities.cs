@@ -263,3 +263,12 @@ public sealed class ReferenceEntry
     public string Notes { get; set; } = string.Empty;
     public int Order { get; set; }
 }
+
+// The server records the maximum hint level revealed per learner/exercise.
+public sealed class HintUsage
+{
+    public Guid UserId { get; set; }
+    public AppUser User { get; set; } = null!;
+    public Guid ExerciseId { get; set; }
+    public int Level { get; set; }
+}

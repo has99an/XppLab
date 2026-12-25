@@ -415,6 +415,22 @@ namespace XppLab.Infrastructure.Migrations
                     b.ToTable("Hints");
                 });
 
+            modelBuilder.Entity("XppLab.Infrastructure.Entities.HintUsage", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ExerciseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
+                    b.HasKey("UserId", "ExerciseId");
+
+                    b.ToTable("HintUsages");
+                });
+
             modelBuilder.Entity("XppLab.Infrastructure.Entities.Lesson", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1065,6 +1081,17 @@ namespace XppLab.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Exercise");
+                });
+
+            modelBuilder.Entity("XppLab.Infrastructure.Entities.HintUsage", b =>
+                {
+                    b.HasOne("XppLab.Infrastructure.Entities.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("XppLab.Infrastructure.Entities.Lesson", b =>

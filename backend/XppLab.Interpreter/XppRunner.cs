@@ -25,7 +25,7 @@ public static class XppRunner
 
         var diagnostics = new DiagnosticBag();
         var budget = new ExecutionBudget(options.WallClock, options.CancellationToken);
-        var trace = new TraceCollector(budget);
+        var trace = new TraceCollector(budget, options.CollectTrace);
         var db = new SandboxDatabase(options.Company);
 
         var tokens = new Lexer(code, diagnostics).Tokenize();

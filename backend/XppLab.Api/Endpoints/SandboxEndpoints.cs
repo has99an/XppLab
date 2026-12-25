@@ -28,6 +28,6 @@ public static class SandboxEndpoints
         });
 
         api.MapPost("/sandbox/reset", (HttpContext ctx) =>
-            Results.Ok(new { status = "reset" }));
+            Results.Ok(new { status = "fresh-per-run", message = "Each code execution starts with an isolated copy of the fictional dataset." }));
     }
 }

@@ -2,11 +2,11 @@
 export const declTask = (type, name, value, altName, altValue) => ({
   kind: 'code',
   guided: {
-    starter: `// Declare ${type} ${name} and print it\n`,
+    starter: `// Declare ${type} ${name} with value ${value} and print it\n`,
     solution: `${type} ${name} = ${value};\ninfo(${name});`, vars: [name]
   },
   independent: {
-    starter: `// Declare ${type} ${altName ?? name} and print it\n`,
+    starter: `// Declare ${type} ${altName ?? name} with value ${altValue ?? value} and print it\n`,
     solution: `${type} ${altName ?? name} = ${altValue ?? value};\ninfo(${altName ?? name});`,
     vars: [altName ?? name]
   }

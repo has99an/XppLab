@@ -9,4 +9,4 @@
 7. Optional AI tutor: server-side API key, rate limits, progressive hints, no automatic solution by default; deterministic grading remains authoritative.
 8. Production: unit/integration/browser tests, accessibility, CI, deployment, observability and backups.
 
-Current prototype: single declaration pattern validation, not an interpreter. Database is not connected yet. Monaco currently uses plain text; X++ language support is planned.
+Current implementation: see STATUS.md for measured verification and QUALITY-REVIEW.md for release gates. The educational interpreter and PostgreSQL-backed learning workspace are implemented; production hosting and licensed X++ validation remain separate milestones.

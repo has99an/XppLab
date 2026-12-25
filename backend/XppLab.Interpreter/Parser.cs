@@ -62,12 +62,25 @@ public sealed class Parser
     private void Enter()
     {
         if (++_depth > MaxDepth)
+        {
             _diagnostics.Error("XPP_NESTING_LIMIT", "Nesting depth exceeds the educational interpreter limit (64).", CurrentSpan);
+            throw new ParseException();
+        }
         if (++_nodes > MaxNodes)
+        {
             _diagnostics.Error("XPP_SIZE_LIMIT", "Program exceeds the educational interpreter size limit.", CurrentSpan);
+            throw new ParseException();
+        }
     }
 
     private void Exit() => _depth--;
+
+    private void LimitChain(int count)
+    {
+        if (count <= MaxDepth) return;
+        _diagnostics.Error("XPP_NESTING_LIMIT", "Expression chain exceeds the educational interpreter limit (64).", CurrentSpan);
+        throw new ParseException();
+    }
 
     public ProgramNode ParseProgram()
     {
@@ -95,9 +108,9 @@ public sealed class Parser
 
     private Statement? ParseStatement()
     {
-        Enter();
         try
         {
+            Enter();
             if (MatchKind(TokenKind.Semicolon)) return null;
             if (Current.Kind == TokenKind.LeftBrace) return ParseBlock();
             if (Is("class")) return ParseClass();
@@ -452,14 +465,16 @@ public sealed class Parser
 
     private Expression ParseBinary(int minPrecedence)
     {
-        Enter();
         try
         {
+            Enter();
             var left = ParseUnary();
+            var chainLength = 0;
             while (true)
             {
                 int prec = Precedence(Current);
                 if (prec < minPrecedence) break;
+                LimitChain(++chainLength);
                 var opToken = Advance();
                 string op = opToken.Kind == TokenKind.Keyword ? "mod" : opToken.Text;
                 var right = ParseBinary(prec + 1);
@@ -472,6 +487,11 @@ public sealed class Parser
     }
 
     private Expression ParseUnary()
+    {
+        try { Enter(); return ParseUnaryCore(); } finally { Exit(); }
+    }
+
+    private Expression ParseUnaryCore()
     {
         if (Current.Kind is TokenKind.Minus or TokenKind.Plus or TokenKind.Bang)
         {
@@ -491,8 +511,11 @@ public sealed class Parser
     private Expression ParsePostfix()
     {
         var expr = ParsePrimary();
+        var chainLength = 0;
         while (true)
         {
+            if (Current.Kind is TokenKind.PlusPlus or TokenKind.MinusMinus or TokenKind.Dot or TokenKind.LeftParen or TokenKind.LeftBracket)
+                LimitChain(++chainLength);
             if (Current.Kind is TokenKind.PlusPlus or TokenKind.MinusMinus)
             {
                 var op = "post" + Advance().Text;

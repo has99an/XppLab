@@ -19,7 +19,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\XppLab.Infrastructure\Seed\Data\content.json" Link="SeedData\content.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\XppLab.Infrastructure\Seed\Data\content.json" Link="SeedData\content.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

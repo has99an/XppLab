@@ -5,3 +5,8 @@ obj/
 .env
 .env.*
 !.env.example
+
+*.log
+build-out.txt
+playwright-report/
+test-results/

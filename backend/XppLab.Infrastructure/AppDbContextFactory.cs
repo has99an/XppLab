@@ -12,7 +12,7 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
     public AppDbContext CreateDbContext(string[] args)
     {
         var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
-        optionsBuilder.UseNpgsql("Host=localhost;Port=5433;Database=xpplab;Username=xpplab;Password=xpplab_dev_local");
+        optionsBuilder.UseNpgsql(Environment.GetEnvironmentVariable("Xpplab__ConnectionString") ?? "Host=localhost;Port=5433;Database=xpplab;Username=xpplab;Password=xpplab_dev_local");
         return new AppDbContext(optionsBuilder.Options);
     }
 }

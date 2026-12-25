@@ -96,6 +96,16 @@ foreach (var node in exercises)
             c["assertionJson"]!.GetValue<string>(),
             c["order"]!.GetValue<int>()))
             .ToList();
+        // A public exercise must explain its observable contract; never make the learner
+        // guess the exact variable names or output format that the grader expects.
+        var contract = JsonNode.Parse(cases.First(c => c.Visibility == "public").AssertionJson)!.AsObject();
+        var contractLines = new List<string>();
+        if (contract["finalVariables"] is JsonObject required && required.Count > 0)
+            contractLines.Add("Required final variable(s): " + string.Join(", ", required.Select(kv => "`" + kv.Key + "`")) + ".");
+        if (contract["output"] is JsonArray output && output.Count > 0)
+            contractLines.Add("Expected output (one line per `info()`):\n\n```text\n" + string.Join("\n", output.Select(v => v!.GetValue<string>())) + "\n```");
+        if (contractLines.Count > 0) ex["prompt"] = ex["prompt"]!.GetValue<string>() + "\n\n" + string.Join("\n\n", contractLines);
+
         var grade = Grader.GradeCode(solution, cases);
         if (!grade.Passed)
         {
@@ -114,6 +124,13 @@ foreach (var node in exercises)
                || a.TryGetPropertyValue("answerSet", out var set) && set is JsonArray arr && arr.Any(x => x is JsonValue && x.GetValue<string>() == answer)
                || a.TryGetPropertyValue("orderedSequence", out var seq) && seq is JsonArray order
                   && string.Join("|", order.Select(x => x?.GetValue<string>() ?? "")) == answer;
+        if (type == "multiple-choice")
+        {
+            var options = JsonNode.Parse(ex["configJson"]!.GetValue<string>())?["options"] as JsonArray;
+            var choices = options?.Select(v => v!.GetValue<string>()).ToArray() ?? [];
+            ok &= choices.Length >= 2 && choices.Distinct().Count() == choices.Length && choices.Contains(answer)
+                && choices.All(choice => Grader.GradeAnswer(type, choice, a.ToJsonString()).Passed == (choice == answer));
+        }
         if (!ok) { Console.Error.WriteLine($"ANSWER assertion mismatch: {slug}"); failures++; }
         else validated++;
     }

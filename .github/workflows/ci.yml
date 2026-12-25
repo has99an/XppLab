@@ -1,0 +1,45 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: xpplab
+          POSTGRES_PASSWORD: xpplab_ci_test
+          POSTGRES_DB: xpplab_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U xpplab -d xpplab_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      XPPLAB_TEST_CONNECTION: Host=localhost;Port=5433;Database=xpplab_test;Username=xpplab;Password=xpplab_ci_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: dotnet restore backend/XppLab.slnx
+      - run: dotnet build backend/XppLab.slnx --no-restore
+      - run: dotnet test backend/XppLab.slnx --no-build
+      - run: node tools/generate-content.mjs
+      - run: dotnet run --project tools/XppLab.ContentTool --no-build -- finalize backend/XppLab.Infrastructure/Seed/Data/content.draft.json backend/XppLab.Infrastructure/Seed/Data/content.json
+      - run: git diff --exit-code -- backend/XppLab.Infrastructure/Seed/Data
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend

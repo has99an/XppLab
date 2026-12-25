@@ -18,6 +18,7 @@ public sealed class AppDbContext : IdentityDbContext<AppUser, IdentityRole<Guid>
     public DbSet<ExerciseSkill> ExerciseSkills => Set<ExerciseSkill>();
     public DbSet<TestCase> TestCases => Set<TestCase>();
     public DbSet<Hint> Hints => Set<Hint>();
+    public DbSet<HintUsage> HintUsages => Set<HintUsage>();
     public DbSet<Attempt> Attempts => Set<Attempt>();
     public DbSet<Draft> Drafts => Set<Draft>();
     public DbSet<LessonProgress> LessonProgress => Set<LessonProgress>();
@@ -83,6 +84,11 @@ public sealed class AppDbContext : IdentityDbContext<AppUser, IdentityRole<Guid>
         {
             e.HasOne(x => x.Exercise).WithMany(x => x.Hints).HasForeignKey(x => x.ExerciseId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.ExerciseId, x.Level }).IsUnique();
+        });
+        builder.Entity<HintUsage>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.ExerciseId });
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Attempt>(e =>
         {

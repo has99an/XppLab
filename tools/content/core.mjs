@@ -66,7 +66,7 @@ export class ContentBuilder {
       skills: spec.skills, theoryMarkdown: spec.theory, exampleCode: spec.example,
       compatibility: spec.compatibility ?? 'supported'
     });
-    for (const ex of exerciseSpecs(this, key, spec)) this.exercises.push(ex);
+    for (const [index, ex] of exerciseSpecs(this, key, spec).entries()) this.exercises.push({ ...ex, order: index + 1 });
     return key;
   }
   code({ lesson, slug, type = 'code', difficulty = 'beginner', prompt, starter, solution,
@@ -99,7 +99,7 @@ export class ContentBuilder {
     };
   }
   answerType({ lesson, slug, type, prompt, answer, assertion, skills, difficulty = 'beginner',
-    independent = true, challenge = false, mandatory = true, hints }) {
+    independent = true, challenge = false, mandatory = true, hints, options = [] }) {
     return {
       lesson, slug, type, difficulty, order: this.exercises.filter(e => e.lesson === lesson).length + 1,
       prompt, starterCode: '', solutionCode: '', answer, skills,
@@ -113,9 +113,31 @@ export class ContentBuilder {
         `The correct response is: ${answer}`
       ],
       testCases: [{ visibility: 'public', inputJson: '{}', assertionJson: JSON.stringify(assertion), order: 1 }],
-      configJson: '{}'
+      configJson: JSON.stringify({ options })
     };
   }
+}
+
+const orderOffset = (slug, count) => [...slug].reduce((n, c) => n + c.charCodeAt(0), 0) % count;
+
+// Keep explicit input values named in an objective aligned with a variant's reference code.
+// More complex variant semantics still require editorial review.
+function variantObjective(objective, guided, independent) {
+  const pattern = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b\d+(?:\.\d+)?\b/g;
+  const before = guided.match(pattern) ?? [];
+  const after = independent.match(pattern) ?? [];
+  if (before.length !== after.length) return objective;
+  const replacements = new Map();
+  for (let j = 0; j < before.length; j++) {
+    if (before[j] === after[j]) continue;
+    const a = before[j].replace(/^["']|["']$/g, "");
+    const b = after[j].replace(/^["']|["']$/g, "");
+    if (a && b && !replacements.has(a) && before.filter(v => v === before[j]).length === 1)
+      replacements.set(a, b);
+  }
+  for (const [a, b] of replacements)
+    objective = objective.replaceAll(new RegExp("(?<![A-Za-z0-9])" + a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![A-Za-z0-9])", "g"), b);
+  return objective;
 }
 
 /** Choose the right 3 exercises for a lesson and emit them. */
@@ -125,9 +147,12 @@ export function standardExercises(b, key, spec) {
   const skills = spec.skills;
   const out = [];
   if (task.kind === 'design') {
+    const shift = 1 + orderOffset(spec.slug, task.steps.length - 1);
+    const displayed = [...task.steps.slice(shift), ...task.steps.slice(0, shift)];
+    const ordering = task.order.map(n => String((n - 1 - shift + task.steps.length) % task.steps.length + 1));
     out.push(b.answerType({ lesson: key, slug: `${spec.slug}-concept`, type: 'multiple-choice',
       prompt: task.question, answer: task.answer,
-      assertion: { answerSet: task.options }, skills, independent: false,
+      assertion: { answer: task.answer }, options: [...task.options.slice(orderOffset(spec.slug, task.options.length)), ...task.options.slice(0, orderOffset(spec.slug, task.options.length))], skills, independent: false,
       hints: task.hints }));
     out.push(b.answerType({ lesson: key, slug: `${spec.slug}-fill`, type: 'fill',
       prompt: task.fillPrompt, answer: task.fillAnswer,
@@ -136,12 +161,12 @@ export function standardExercises(b, key, spec) {
         `The phrase contains ${task.fillAnswer.split(' ').length} word(s).`, 'Review the definition in the theory.',
         'Type the term precisely.', `Answer: ${task.fillAnswer}`] }));
     out.push(b.answerType({ lesson: key, slug: `${spec.slug}-order`, type: 'reorder',
-      prompt: `Put these steps in the correct order for: ${spec.title}\n\n${task.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\nEnter the step numbers separated by '|' (for example 1|2|3).`,
-      answer: task.order.map(n => String(n)).join('|'),
-      assertion: { orderedSequence: task.order.map(n => String(n)) }, skills, mandatory: false,
+      prompt: `Put these steps in the correct order for: ${spec.title}\n\n${displayed.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\nEnter the step numbers separated by '|' (for example 1|2|3).`,
+      answer: ordering.join('|'),
+      assertion: { orderedSequence: ordering }, skills, mandatory: false,
       hints: ['Find the first action that must happen.', 'Look for prerequisites between steps.',
         'Identify the final observable result.', 'Compare adjacent steps.',
-        'Write the numbers in execution order.', `Order: ${task.order.join('|')}`] }));
+        'Write the numbers in execution order.', `Order: ${ordering.join('|')}`] }));
     return out;
   }
 
@@ -150,7 +175,7 @@ export function standardExercises(b, key, spec) {
     starter: g.starter, solution: g.solution, skills, independent: false, vars: g.vars ?? [],
     hidden: g.hidden ?? [], title: spec.title }));
   out.push(b.code({ lesson: key, slug: `${spec.slug}-independent`,
-    prompt: task.independentPrompt ?? `Independently solve: ${spec.objective}`,
+    prompt: task.independentPrompt ?? `Independently solve: ${variantObjective(spec.objective, g.solution, i.solution)}`,
     starter: i.starter, solution: i.solution, skills, vars: i.vars ?? g.vars ?? [],
     hidden: i.hidden ?? [{ inputJson: JSON.stringify({ assertCode: '' }) }], title: spec.title }));
   if (spec.example) out.push(b.predict({ lesson: key, slug: `${spec.slug}-predict`, example: spec.example, skills }));

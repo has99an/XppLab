@@ -36,11 +36,16 @@ public static class AccountEndpoints
             var data = new
             {
                 user = new { user.Id, user.Email, user.DisplayName, user.CreatedAt },
-                preferences = db.UserPreferences.Where(p => p.UserId == user.Id).Select(p => p.Theme).ToList(),
-                attempts = db.Attempts.Where(a => a.UserId == user.Id).Select(a => a.Id).ToList(),
-                drafts = db.Drafts.Where(d => d.UserId == user.Id).Select(d => d.Id).ToList(),
-                lessonProgress = db.LessonProgress.Where(l => l.UserId == user.Id).Select(l => l.Id).ToList(),
-                skillMastery = db.SkillMasteries.Where(s => s.UserId == user.Id).Select(s => s.Id).ToList()
+                preferences = await db.UserPreferences.AsNoTracking().Where(p => p.UserId == user.Id).ToListAsync(),
+                attempts = await db.Attempts.AsNoTracking().Where(a => a.UserId == user.Id).ToListAsync(),
+                drafts = await db.Drafts.AsNoTracking().Where(d => d.UserId == user.Id).ToListAsync(),
+                lessonProgress = await db.LessonProgress.AsNoTracking().Where(l => l.UserId == user.Id).ToListAsync(),
+                skillMastery = await db.SkillMasteries.AsNoTracking().Where(s => s.UserId == user.Id).ToListAsync(),
+                reviews = await db.ReviewItems.AsNoTracking().Where(r => r.UserId == user.Id).ToListAsync(),
+                hints = await db.HintUsages.AsNoTracking().Where(h => h.UserId == user.Id).ToListAsync(),
+                projectSubmissions = await db.ProjectSubmissions.AsNoTracking().Where(s => s.UserId == user.Id).ToListAsync(),
+                tutorMessages = await db.TutorMessages.AsNoTracking().Where(m => m.Session.UserId == user.Id)
+                    .Select(m => new { m.SessionId, m.Role, m.Content, m.CreatedAt }).ToListAsync()
             };
             return Results.Ok(data);
         });
@@ -52,7 +57,8 @@ public static class AccountEndpoints
             var user = await userManager.GetUserAsync(ctx.User);
             if (user is null)
                 return ApiHelpers.Unauthenticated();
-            await userManager.DeleteAsync(user);
+            var result = await userManager.DeleteAsync(user);
+            if (!result.Succeeded) return Results.Problem(statusCode: 409, title: "Account could not be deleted");
             await signInManager.SignOutAsync();
             return Results.Ok(new { status = "deleted" });
         });

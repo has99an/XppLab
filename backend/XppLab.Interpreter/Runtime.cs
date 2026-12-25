@@ -237,13 +237,14 @@ public sealed class TraceCollector
     private readonly List<TraceFrame> _frames = new();
     private readonly ExecutionBudget _budget;
     private int _outputCursor;
+    private readonly bool _enabled;
 
-    public TraceCollector(ExecutionBudget budget) { _budget = budget; }
+    public TraceCollector(ExecutionBudget budget, bool enabled = true) { _budget = budget; _enabled = enabled; }
     public IReadOnlyList<TraceFrame> Frames => _frames;
 
     public void Record(SourceSpan span, string kind, string statement, Scope scope, List<string> output)
     {
-        if (!_budget.AddTrace()) return;
+        if (!_enabled || !_budget.AddTrace()) return;
         var delta = output.Count > _outputCursor ? output.Skip(_outputCursor).ToArray() : Array.Empty<string>();
         _outputCursor = output.Count;
         _frames.Add(new TraceFrame(_frames.Count + 1, span.Line, span.Column, kind, statement, scope.Snapshot(), delta));

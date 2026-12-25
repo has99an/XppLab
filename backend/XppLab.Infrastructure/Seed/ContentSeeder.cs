@@ -9,8 +9,8 @@ namespace XppLab.Infrastructure.Seed;
 
 /// <summary>
 /// Idempotent seeder for the versioned, reproducible curriculum content
-/// (content.json produced by the ContentTool finalize step). Existing rows
-/// are never overwritten; matching rows by stable key are skipped.
+/// (content.json produced by the ContentTool finalize step). Stable keys retain
+/// learner references; exercise delivery corrections are applied on startup.
 /// </summary>
 public sealed class ContentSeeder
 {
@@ -23,13 +23,21 @@ public sealed class ContentSeeder
     {
         var draft = JsonNode.Parse(File.ReadAllText(contentPath))?.AsObject()
             ?? throw new InvalidOperationException("Invalid content JSON.");
-        var db = services.GetRequiredService<AppDbContext>();
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.MigrateAsync();
+        // Serialize seed writes, including cold starts of multiple API instances.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(88212870)");
+        var currentExercises = await db.Exercises.ToDictionaryAsync(x => x.Id);
+        var currentTests = (await db.TestCases.ToListAsync()).ToLookup(x => x.ExerciseId);
 
         var moduleIdBySlug = new Dictionary<string, Guid>();
         foreach (var m in draft["modules"]!.AsArray())
         {
             var slug = m!["slug"]!.GetValue<string>()!;
             var id = StableId("module:" + slug);
+            moduleIdBySlug[slug] = id;
             if (await db.Modules.AnyAsync(x => x.Id == id)) continue;
             db.Modules.Add(new Module
             {
@@ -38,7 +46,7 @@ public sealed class ContentSeeder
                 Title = m!["title"]!.GetValue<string>()!,
                 Description = m!["description"]!.GetValue<string>()!,
                 Order = m!["order"]!.GetValue<int>(),
-                PrerequisiteIdsJson = "[]",
+                PrerequisiteIdsJson = m!["prerequisiteIds"]!.ToJsonString(),
                 ObjectivesJson = m!["objectives"]!.ToJsonString()
             });
             moduleIdBySlug[slug] = id;
@@ -49,6 +57,7 @@ public sealed class ContentSeeder
         {
             var slug = s!["slug"]!.GetValue<string>()!;
             var id = StableId("skill:" + slug);
+            skillIdBySlug[slug] = id;
             if (await db.Skills.AnyAsync(x => x.Id == id)) continue;
             db.Skills.Add(new Skill
             {
@@ -67,6 +76,8 @@ public sealed class ContentSeeder
             var moduleSlug = l!["module"]!.GetValue<string>()!;
             var key = moduleSlug + "/" + slug;
             var id = StableId("lesson:" + key);
+            var versionId = StableId("version:" + id);
+            versionIdByLessonKey[key] = versionId;
             if (await db.Lessons.AnyAsync(x => x.Id == id)) continue;
             db.Lessons.Add(new Lesson
             {
@@ -83,7 +94,6 @@ public sealed class ContentSeeder
                 Compatibility = l!["compatibility"]?.GetValue<string>() ?? "supported",
                 SkillsJson = l!["skills"]!.ToJsonString()
             });
-            var versionId = StableId("version:" + id);
             db.LessonVersions.Add(new LessonVersion
             {
                 Id = versionId,
@@ -100,7 +110,19 @@ public sealed class ContentSeeder
             var slug = e!["slug"]!.GetValue<string>()!;
             var lessonKey = e!["lesson"]!.GetValue<string>()!;
             if (!versionIdByLessonKey.TryGetValue(lessonKey, out var versionId)) continue;
-            if (await db.Exercises.AnyAsync(x => x.Slug == slug)) continue;
+            if (currentExercises.TryGetValue(StableId("exercise:" + slug), out var existing))
+            {
+                existing.ConfigJson = e!["configJson"]?.GetValue<string>() ?? "{}";
+                existing.Order = e!["order"]!.GetValue<int>();
+                existing.StarterCode = e!["starterCode"]?.GetValue<string>() ?? "";
+                existing.Prompt = e!["prompt"]!.GetValue<string>();
+                foreach (var tc in currentTests[existing.Id])
+                {
+                    var item = e!["testCases"]!.AsArray().FirstOrDefault(t => t!["order"]!.GetValue<int>() == tc.Order);
+                    if (item is not null) tc.AssertionJson = item["assertionJson"]!.GetValue<string>();
+                }
+                continue;
+            }
             db.Exercises.Add(new Exercise
             {
                 Id = StableId("exercise:" + slug),
@@ -117,7 +139,7 @@ public sealed class ContentSeeder
                 IsChallenge = e!["isChallenge"]?.GetValue<bool>() ?? false,
                 IsMandatory = e!["isMandatory"]?.GetValue<bool>() ?? true
             });
-            var exerciseId = db.Exercises.Local.Last().Id;
+            var exerciseId = StableId("exercise:" + slug);
             foreach (var tc in e!["testCases"]!.AsArray())
             {
                 db.TestCases.Add(new TestCase
@@ -165,7 +187,7 @@ public sealed class ContentSeeder
                 Difficulty = p!["difficulty"]!.GetValue<string>()!,
                 RubricJson = p!["rubric"]!.ToJsonString()
             });
-            var projectId = db.Projects.Local.Last().Id;
+            var projectId = StableId("project:" + slug);
             foreach (var m in p!["milestones"]!.AsArray())
             {
                 db.ProjectMilestones.Add(new ProjectMilestone
@@ -209,6 +231,7 @@ public sealed class ContentSeeder
         }
 
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
     }
 
     private static Guid StableId(string key)

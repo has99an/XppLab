@@ -1,4 +1,5 @@
-using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Antiforgery;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.AspNetCore.RateLimiting;
@@ -15,14 +16,16 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 
 var connectionString = builder.Configuration["Xpplab:ConnectionString"]
-    ?? "Host=localhost;Port=5433;Database=xpplab;Username=xpplab;Password=xpplab_dev_local";
+    ?? throw new InvalidOperationException("Set Xpplab__ConnectionString.");
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
-builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseNpgsql(connectionString));
+
 
 builder.Services.AddIdentity<AppUser, IdentityRole<Guid>>(options =>
 {
     options.SignIn.RequireConfirmedAccount = false;
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.User.RequireUniqueEmail = true;
     options.Password.RequireDigit = true;
     options.Password.RequireLowercase = true;
     options.Password.RequireUppercase = true;
@@ -33,42 +36,35 @@ builder.Services.AddIdentity<AppUser, IdentityRole<Guid>>(options =>
 
 builder.Services.AddAuthorization();
 
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
-    {
-        options.Cookie.Name = "XppLab.Cs";
-        options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Lax;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-        options.ExpireTimeSpan = TimeSpan.FromHours(8);
-        options.LoginPath = "/api/v1/auth/login";
-        options.AccessDeniedPath = "/api/v1/auth/me";
-    });
-
-builder.Services.AddAntiforgery();
-
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
+    options.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
+});
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+});
 builder.Services.AddRateLimiter(options =>
 {
-    options.AddFixedWindowLimiter("login", opt =>
-    {
-        opt.PermitLimit = 10;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.QueueLimit = 0;
-    });
-    options.AddFixedWindowLimiter("execution", opt =>
-    {
-        opt.PermitLimit = 30;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.QueueLimit = 0;
-    });
-    options.AddFixedWindowLimiter("mutations", opt =>
-    {
-        opt.PermitLimit = 30;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.QueueLimit = 0;
-    });
+    options.RejectionStatusCode = 429;
+    options.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 12, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("execution", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        { PermitLimit = 240, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
-
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 128 * 1024);
 builder.Services.AddProblemDetails();
 
 var app = builder.Build();
@@ -89,16 +85,30 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.UseExceptionHandler("/api/v1/problem");
+app.UseExceptionHandler();
 
 app.UseAuthentication();
-app.UseAntiforgery();
 app.UseRateLimiter();
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/v1") && !HttpMethods.IsGet(context.Request.Method) &&
+        !HttpMethods.IsHead(context.Request.Method) && !HttpMethods.IsOptions(context.Request.Method))
+    {
+        try { await context.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context); }
+        catch (AntiforgeryValidationException)
+        {
+            await Results.Problem(statusCode: 400, title: "Request verification failed", detail: "Refresh your session and try again.").ExecuteAsync(context);
+            return;
+        }
+    }
+    await next();
+});
 
 var dataFile = FindSeedFile();
-if (dataFile is not null && builder.Configuration["Seed:Enable"] == "true")
+if (builder.Configuration.GetValue<bool>("Seed:Enable"))
 {
+    if (dataFile is null) throw new InvalidOperationException("Seed content file not found.");
     await SeedAsync(app.Services, dataFile);
 }
 
@@ -107,7 +117,7 @@ app.MapGet("/health/ready", async (AppDbContext db) =>
 {
     try
     {
-        await db.Database.CanConnectAsync();
+        if (!await db.Database.CanConnectAsync()) return Results.Problem(statusCode: 503, title: "Database unavailable");
         return Results.Ok(new { status = "ready" });
     }
     catch (Exception)
