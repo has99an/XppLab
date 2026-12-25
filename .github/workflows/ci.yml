@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   build-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17
@@ -40,6 +40,8 @@ jobs:
       - run: dotnet run --project tools/XppLab.ContentTool --no-build -- finalize backend/XppLab.Infrastructure/Seed/Data/content.draft.json backend/XppLab.Infrastructure/Seed/Data/content.json
       - run: git diff --exit-code -- backend/XppLab.Infrastructure/Seed/Data
       - run: npm ci
+        working-directory: frontend
+      - run: npm audit --audit-level=high
         working-directory: frontend
       - run: npm run build
         working-directory: frontend

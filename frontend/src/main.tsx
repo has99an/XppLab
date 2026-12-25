@@ -123,6 +123,7 @@ function CodeEditor(props: React.ComponentProps<typeof LazyEditor>) {
     </div>
   );
 }
+import "@fontsource/jetbrains-mono/latin-400.css";
 import "./style.css";
 
 type Session = {

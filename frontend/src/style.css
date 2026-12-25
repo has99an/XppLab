@@ -184,7 +184,8 @@ pre,
 code,
 .kicker,
 .module-num {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 .kicker {
   color: var(--muted);
@@ -470,7 +471,7 @@ code,
   background: #f4f6ed;
 }
 .hero-code {
-  font-family: ui-monospace, monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: clamp(12px, 1.3vw, 16px);
   line-height: 2.5;
   border-left: 1px solid #6c8675;
@@ -718,7 +719,7 @@ code,
   margin: 5px 0;
 }
 .outline-step span:first-child {
-  font-family: monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   color: var(--accent);
   font-size: 12px;
 }
@@ -805,7 +806,7 @@ code,
   display: flex;
   align-items: center;
   gap: 8px;
-  font-family: monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 12px;
 }
 .pane-title .muted {
@@ -873,7 +874,7 @@ code,
   padding: 8px;
 }
 .variables dt {
-  font-family: monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   font-weight: 600;
 }
 .variables dd {
@@ -982,7 +983,7 @@ code,
   justify-content: flex-start;
   background: transparent;
   border: 0;
-  font-family: monospace;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   margin: 2px 0;
   font-size: 13px;
 }
@@ -1344,7 +1345,8 @@ td {
   padding: 16px;
   background: var(--editor);
   color: var(--ink);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
   line-height: 1.65;
   tab-size: 4;
 }

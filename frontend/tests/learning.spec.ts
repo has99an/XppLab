@@ -44,7 +44,15 @@ test("beginner lesson: register, run, trace, grade, persist and switch theme", a
   if (plain) {
     const input = page.getByRole("textbox", { name: "X++ source editor" });
     await expect(input).toBeEditable();
-    await input.fill("int quantity = 10;\ninfo(quantity);");
+    await input.evaluate((element, value) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(element, value);
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+    }, "int quantity = 10;\ninfo(quantity);");
+    await expect(input).toHaveValue("int quantity = 10;\ninfo(quantity);");
   } else {
     const editor = page.locator(".monaco-editor textarea").first();
     await expect(editor).toBeAttached();

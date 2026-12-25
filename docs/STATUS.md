@@ -32,3 +32,10 @@
 - Added a persistent, optional plain-text editor mode for accessibility/lower resource use; Monaco remains the default.
 - **22/22 interpreter tests** and **17/17 API/provider tests** passed locally. Latest Vite production build passed. GitHub Actions CI for the initial full-stack commit passed.
 - Browser launch, register and lesson navigation verified locally against real PostgreSQL and API. The available serverless Chromium binary has crashed during native editor interaction; full browser test is included in GitHub CI for standard Chromium. This is not a claim of passing all browser end-to-end checks.
+
+## Browser and dependency follow-up
+
+- Local full browser smoke passed with the plain-text editor and DOM input (serverless Chromium workaround), using real API and PostgreSQL: register, run, trace, grade, persisted passed status after reload, dark/light theme, and mobile navigation.
+- GitHub CI on the optional-provider commit passed the .NET build, all 39 tests, reproducible content generation and frontend build. Browser installation was blocked by the ubuntu-latest image advancing to 26.04, which the pinned Playwright does not support. CI now pins Ubuntu 24.04 for supported standard Chromium.
+- Bundle a self-hosted monospace font so code, trace and output remain visible even on systems without a local monospace font. Update Vite to the npm-audit recommended patched 7.x release.
+- After upgrading Vite from 7.0.0 to 7.3.8, `npm audit` reported **0 vulnerabilities**. CI now runs the dependency audit alongside builds and tests.

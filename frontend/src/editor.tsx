@@ -162,6 +162,7 @@ export function CodeEditor({
         readOnly,
         minimap: { enabled: false },
         fontSize,
+        fontFamily: '"JetBrains Mono", Consolas, monospace',
         automaticLayout: true,
         scrollBeyondLastLine: false,
         wordWrap: "on",
